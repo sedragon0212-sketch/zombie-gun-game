@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D FPS 좀비 서바이벌 (크로스 플랫폼 모바일 완벽 대응판)</title>
+    <style>
+        body {
+            margin: 0; overflow: hidden; background-color: #0a0a10;
+            font-family: 'Malgun Gothic', sans-serif;
+            touch-action: none; -webkit-user-select: none; user-select: none;
+        }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
+            background-color: rgba(0, 255, 204, 0.9); border-radius: 50%;
+            transform: translate(-50%, -50%); pointer-events: none; z-index: 10;
+            border: 2px solid rgba(0,0,0,0.5);
+        }
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: white;
+            font-size: 18px; font-weight: bold; pointer-events: none; z-index: 10;
+            background: rgba(0,0,0,0.7); padding: 12px 20px; border-radius: 8px;
+        }
+        #weapon-ui {
+            position: absolute; bottom: 20px; left: 20px; color: #fff;
+            background: rgba(0,0,0,0.7); padding: 12px 20px; border-radius: 8px;
+            font-size: 16px; font-weight: bold; z-index: 10; pointer-events: none;
+        }
+        #boss-alert {
+            position: absolute; top: 25px; left: 50%; transform: translateX(-50%);
+            color: #ff3333; font-size: 24px; font-weight: bold; z-index: 20;
+            background: rgba(0,0,0,0.85); padding: 10px 25px; border-radius: 6px;
+            border: 2px solid #ff3333; display: none; animation: blink 1s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        #hp-bar-container {
+            width: 120px; height: 12px; background-color: #444;
+            border-radius: 5px; display: inline-block; vertical-align: middle;
+            margin-left: 10px; overflow: hidden;
+        }
+        #hp-bar { width: 100%; height: 100%; background-color: #ff3333; }
+        #damage-flash {
+            position: absolute; width: 100%; height: 100%;
+            background-color: rgba(255, 0, 0, 0); pointer-events: none;
+            z-index: 15; transition: background-color 0.1s;
+        }
+        
+        /* 선택 및 시작 오버레이 */
+        #start-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 10, 15, 0.98); color: white;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 40;
+            padding: 20px; box-sizing: border-box;
+        }
+        .mode-btn {
+            padding: 16px 40px; font-size: 20px; font-weight: bold; color: #000;
+            background-color: #00ffcc; border: none; border-radius: 8px; cursor: pointer; 
+            margin: 10px; width: 250px; text-align: center;
+        }
+        .mode-btn:hover { background-color: #00ccaa; }
+        #start-overlay p {
+            font-size: 14px; color: #bbb; text-align: center; line-height: 1.6;
+            background: rgba(255,255,255,0.05); padding: 15px 30px; border-radius: 8px; max-width: 500px;
+        }
+        
+        #game-over {
+            position: absolute; width: 100%; height: 100%; background: rgba(0,0,0,0.9);
+            color: #ff3333; display: none; flex-direction: column;
+            justify-content: center; align-items: center; font-size: 40px; font-weight: bold; z-index: 30;
+        }
+        #game-over p { font-size: 18px; color: white; margin-top: 15px; }
+        .hud-highlight { color: #00ffcc; }
+        .reload-warn { color: #ff3333; font-size: 15px; margin-top: 4px; display: none; }
+
+        /* --- 모바일 터치 전용 가상 패드 레이아웃 --- */
+        #mobile-controls { display: none; }
+        
+        /* 우측 상단 1234 무기 전환 버튼 */
+        #mobile-weapons {
+            position: absolute; top: 20px; right: 20px; z-index: 25; display: flex; gap: 8px;
+        }
+        .m-wpn-btn {
+            width: 45px; height: 45px; background: rgba(0,0,0,0.75); border: 2px solid #00ffcc;
+            color: #00ffcc; font-size: 18px; font-weight: bold; border-radius: 8px;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .m-wpn-btn.active { background: #00ffcc; color: #000; }
+
+        /* 좌측 하단 조이스틱 구역 */
+        #joystick-zone {
+            position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px;
+            background: rgba(255,255,255,0.1); border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%; z-index: 25; display: flex; justify-content: center; align-items: center;
+        }
+        #joystick-stick {
+            width: 50px; height: 50px; background: rgba(0, 255, 204, 0.7);
+            border-radius: 50%; position: absolute; pointer-events: none;
+        }
+
+        /* 왼쪽 조이스틱 옆 점프 버튼 배치 */
+        #m-jump-btn {
+            position: absolute; bottom: 55px; left: 180px; width: 55px; height: 55px;
+            background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.6);
+            color: white; font-size: 13px; font-weight: bold; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center; z-index: 25;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+        }
+
+        /* 우측 하단 발사 및 조준 버튼 타워 */
+        #mobile-action-zone {
+            position: absolute; bottom: 40px; right: 40px; z-index: 25;
+            display: flex; flex-direction: column; align-items: center; gap: 15px;
+        }
+        #m-aim-btn {
+            width: 55px; height: 55px; background: rgba(255, 153, 0, 0.8);
+            border: 2px solid white; border-radius: 50%; color: white;
+            font-size: 13px; font-weight: bold; display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        #m-shoot-btn {
+            width: 95px; height: 95px; background: rgba(255, 51, 51, 0.85);
+            border: 4px solid white; border-radius: 50%; color: white;
+            font-size: 20px; font-weight: bold; display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 0 15px rgba(255,0,0,0.4);
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="start-overlay">
+        <h2>🎮 플레이 모드를 선택하세요</h2>
+        <div style="display: flex; flex-wrap: wrap; justify-content: center;">
+            <button class="mode-btn" id="pc-start-btn">🖥️ 컴퓨터로 하기</button>
+            <button class="mode-btn" id="mobile-start-btn" style="background-color: #ff9900;">📱 모바일로 하기</button>
+        </div>
+        <p>
+            <strong>[ 컴퓨터 조작 ]</strong> W,A,S,D 이동 / 스페이스바 점프 / 마우스 클릭 발사 / 우클릭 조준 / F 치료<br>
+            <strong>[ 모바일 조작 ]</strong> 좌측 패드 이동 / 좌하단 점프 버튼 / 우하단 발사 / 주황색 조준 버튼 (더블 터치 해제)
+        </p>
+    </div>
+
+    <div id="boss-alert">⚠️ 보스가 출현했습니다! ⚠️</div>
+    <div id="damage-flash"></div>
+    <div id="crosshair"></div>
+    
+    <div id="ui">
+        <div>Score: <span id="score">0</span></div>
+        <div style="margin-top: 6px;">
+            HP: <span id="hp-text">100</span>
+            <div id="hp-bar-container"><div id="hp-bar"></div></div>
+        </div>
+        <div style="margin-top: 8px; font-size: 16px; color: #ff9999;">
+            🚑 구급상자: <span id="medkit-count">2</span>개 <span id="pc-heal-guide">(F키)</span>
+        </div>
+    </div>
+
+    <!-- 모바일 전용 터치 컨트롤 컨테이너 -->
+    <div id="mobile-controls">
+        <div id="mobile-weapons">
+            <div class="m-wpn-btn active" id="m-w1">1</div>
+            <div class="m-wpn-btn" id="m-w2">2</div>
+            <div class="m-wpn-btn" id="m-w3">3</div>
+            <div class="m-wpn-btn" id="m-w4">4</div>
+        </div>
+        <div id="joystick-zone">
+            <div id="joystick-stick"></div>
+        </div>
+        <div id="m-jump-btn">JUMP</div>
+        <div id="mobile-action-zone">
+            <div id="m-aim-btn">조준</div>
+            <div id="m-shoot-btn">발사</div>
+        </div>
+    </div>
+
+    <div id="weapon-ui">
+        <div>현재 무기: <span id="weapon-name" class="hud-highlight">기관총 (1)</span></div>
+        <div style="margin-top: 5px;" id="ammo-display">탄약: 30 / 탄창: 5</div>
+        <div id="reload-text" class="reload-warn">⚠️ 장전 중...</div>
+    </div>
+    
+    <div id="game-over">
+        GAME OVER
+        <p>새로고침(F5)을 눌러 다시 도전하세요.</p>
+    </div>
+
+    <script>
+        let scene, camera, renderer;
+        let targets = []; let obstacles = []; let grenades = []; let supplyBoxes = [];
+        let score = 0; let playerHp = 100; let medkitCount = 2;
+        let isInvincible = false; let isGameOver = false; let isGameStarted = false; 
+        let isMobileMode = false;
+
+        let yaw = 0; let pitch = 0;
+        let keys = { Forward: false, Backward: false, Left: false, Right: false };
+        
+        let playerVelocityY = 0; let isGrounded = true;
+        const gravity = 0.012; const jumpStrength = 0.23; const playerHeight = 1.6;
+        let moveSpeed = 0.12; const sensitivity = 0.0022; const mobileSensitivity = 0.005;
+        
+        const zombieSpeed = 0.082; const spawnInterval = 1000; 
+
+        let currentWeapon = 1; let weaponGroup; let weapons = {};      
+        let isMouseDown = false; let isAiming = false; let lastShotTime = 0;
+        const shootInterval = 110; let isRecoiling = false; let recoilTimer = 0;
+
+        let ammoData = {
+            1: { clipAmmo: 30, maxClip: 30, reserveClips: 5, isReloading: false, reloadEndTime: 0, reloadTimeMs: 10000 }, 
+            2: { clipAmmo: 15, maxClip: 15, reserveClips: 5, isReloading: false, reloadEndTime: 0, reloadTimeMs: 5000 },  
+            4: { count: 3, isCooling: false, coolEndTime: 0, coolTimeMs: 25000 } 
+        };
+
+        let audioCtx = null; 
+
+        let lookTouchId = null; let lastTouchX = 0; let lastTouchY = 0;
+        let moveTouchId = null; let joystickCenter = { x: 0, y: 0 };
+        let lastAimTouchTime = 0;
+
+        const scoreDisplay = document.getElementById('score');
+        const hpText = document.getElementById('hp-text');
+        const hpBar = document.getElementById('hp-bar');
+        const medkitDisplay = document.getElementById('medkit-count');
+        const damageFlash = document.getElementById('damage-flash');
+        const gameOverScreen = document.getElementById('game-over');
+        const weaponNameDisplay = document.getElementById('weapon-name');
+        const ammoDisplay = document.getElementById('ammo-display');
+        const reloadText = document.getElementById('reload-text');
+        const bossAlert = document.getElementById('boss-alert');
+        const startOverlay = document.getElementById('start-overlay'); 
+
+        const weaponNames = { 1: "기관총 (1)", 2: "권총 (2)", 3: "단검 (3)", 4: "수류탄 (4)" };
+
+        init();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a10); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, playerHeight, 5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); 
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            const gridHelper = new THREE.GridHelper(300, 100, 0x442222, 0x1c1010);
+            scene.add(gridHelper);
+
+            weaponGroup = new THREE.Group();
+            camera.add(weaponGroup);
+            scene.add(camera);
+
+            createAllWeapons();
+            switchWeapon(1);
+            generateMapObstacles();
+
+            setInterval(spawnZombie, spawnInterval);
+            setInterval(spawnSupplyBox, 30000); 
+            setInterval(spawnBossZombie, 60000);
+
+            window.addEventListener('resize', onWindowResize, false);
+            
+            window.addEventListener('keydown', onKeyDown, false);
+            window.addEventListener('keyup', onKeyUp, false);
+
+            document.getElementById('pc-start-btn').addEventListener('click', () => {
+                startGame(false);
+                document.body.requestPointerLock();
+            });
+
+            document.getElementById('mobile-start-btn').addEventListener('click', () => {
+                startGame(true);
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isMobileMode && document.pointerLockElement === document.body && isGameStarted && !isGameOver) {
+                    yaw -= e.movementX * sensitivity;
+                    pitch -= e.movementY * sensitivity;
+                    pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, pitch));
+                }
+            });
+
+            document.addEventListener('mousedown', (e) => {
+                if (isMobileMode || !isGameStarted || isGameOver) return;
+                if (e.button === 0) { 
+                    isMouseDown = true;
+                    if (currentWeapon !== 1) shoot();
+                } else if (e.button === 2) {
+                    isAiming = true;
+                }
+            });
+
+            document.addEventListener('mouseup', (e) => {
+                if (isMobileMode) return;
+                if (e.button === 0) isMouseDown = false;
+                if (e.button === 2) isAiming = false;
+            });
+
+            setupMobileControls();
+
+            document.addEventListener('contextmenu', e => e.preventDefault());
+            animate();
+        }
+
+        function startGame(mobileMode) {
+            startOverlay.style.display = 'none';
+            isMobileMode = mobileMode;
+            isGameStarted = true;
+            
+            if (isMobileMode) {
+                document.getElementById('mobile-controls').style.display = 'block';
+                document.getElementById('pc-heal-guide').innerText = "(터치 상자 자동 획득)";
+                moveSpeed = 0.09; 
+            }
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function setupMobileControls() {
+            const joyZone = document.getElementById('joystick-zone');
+            const joyStick = document.getElementById('joystick-stick');
+            const shootBtn = document.getElementById('m-shoot-btn');
+            const aimBtn = document.getElementById('m-aim-btn');
+            const jumpBtn = document.getElementById('m-jump-btn');
+
+            for(let i=1; i<=4; i++) {
+                document.getElementById(`m-w${i}`).addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    for(let j=1; j<=4; j++) document.getElementById(`m-w${j}`).classList.remove('active');
+                    document.getElementById(`m-w${i}`).classList.add('active');
+                    switchWeapon(i);
+                });
+            }
+
+            document.getElementById('ui').addEventListener('touchstart', (e) => {
+                if(isMobileMode) { e.preventDefault(); useMedkit(); }
+            });
+
+            // 모바일 가상 점프 버튼 작동 물리 처리
+            jumpBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (isGrounded && isGameStarted && !isGameOver) {
+                    playerVelocityY = jumpStrength;
+                    isGrounded = false;
+                }
+            });
+
+            window.addEventListener('touchstart', (e) => {
+                if (!isGameStarted || isGameOver || !isMobileMode) return;
+                
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    let t = e.changedTouches[i];
+                    
+                    if (t.clientX < window.innerWidth / 2 && moveTouchId === null) {
+                        if(e.target === jumpBtn) continue; // 점프 버튼 터치와 패드 이동 구별
+                        moveTouchId = t.identifier;
+                        const rect = joyZone.getBoundingClientRect();
+                        joystickCenter.x = rect.left + rect.width / 2;
+                        joystickCenter.y = rect.top + rect.height / 2;
+                        continue;
+                    }
+                    
+                    if (t.clientX >= window.innerWidth / 2 && lookTouchId === null) {
+                        if(e.target === shootBtn || e.target === aimBtn || e.target.classList.contains('m-wpn-btn')) continue;
+                        lookTouchId = t.identifier;
+                        lastTouchX = t.clientX;
+                        lastTouchY = t.clientY;
+                    }
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!isGameStarted || isGameOver || !isMobileMode) return;
+                
+                for (let i = 0; i < e.touches.length; i++) {
+                    let t = e.touches[i];
+                    
+                    if (t.identifier === moveTouchId) {
+                        let dx = t.clientX - joystickCenter.x;
+                        let dy = t.clientY - joystickCenter.y;
+                        let dist = Math.sqrt(dx*dx + dy*dy);
+                        let maxDist = 45;
+                        
+                        if (dist > maxDist) {
+                            dx = (dx / dist) * maxDist;
+                            dy = (dy / dist) * maxDist;
+                            dist = maxDist;
+                        }
+                        
+                        joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+                        
+                        let nx = dx / maxDist; let ny = dy / maxDist;
+                        keys.Forward = ny < -0.2;
+                        keys.Backward = ny > 0.2;
+                        keys.Left = nx < -0.2;
+                        keys.Right = nx > 0.2;
+                    }
+                    
+                    if (t.identifier === lookTouchId) {
+                        let movementX = t.clientX - lastTouchX;
+                        let movementY = t.clientY - lastTouchY;
+                        
+                        yaw -= movementX * mobileSensitivity;
+                        pitch -= movementY * mobileSensitivity;
+                        pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, pitch));
+                        
+                        lastTouchX = t.clientX;
+                        lastTouchY = t.clientY;
+                    }
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchend', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    let t = e.changedTouches[i];
+                    if (t.identifier === moveTouchId) {
+                        moveTouchId = null;
+                        joyStick.style.transform = `translate(0px, 0px)`;
+                        keys.Forward = keys.Backward = keys.Left = keys.Right = false;
+                    }
+                    if (t.identifier === lookTouchId) {
+                        lookTouchId = null;
+                    }
+                }
+            });
+
+            shootBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                isMouseDown = true;
+                if (currentWeapon !== 1) shoot();
+            });
+            shootBtn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                isMouseDown = false;
+            });
+
+            aimBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                let now = performance.now();
+                let timeDiff = now - lastAimTouchTime;
+                
+                if (timeDiff < 300 && timeDiff > 0) {
+                    isAiming = false;
+                } else {
+                    isAiming = true;
+                }
+                lastAimTouchTime = now;
+            });
+        }
+
+        function createAllWeapons() {
+            const rifle = new THREE.Group();
+            const matDark = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5 });
+            const matSteel = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.7 });
+            const mainBody = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.5), matDark);
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3), matSteel);
+            barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.01, -0.35);
+            const magazine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.07), matDark);
+            magazine.position.set(0, -0.1, -0.15); magazine.rotation.x = 0.1;
+            rifle.add(mainBody, barrel, magazine);
+            weapons[1] = rifle;
+
+            const pistol = new THREE.Group();
+            const matSilver = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
+            const slide = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.28), matSilver);
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.09, 0.05), matDark);
+            frame.position.set(0, -0.06, 0.03); frame.rotation.x = -0.15;
+            pistol.add(slide, frame);
+            weapons[2] = pistol;
+
+            const knife = new THREE.Group();
+            const matBlade = new THREE.MeshStandardMaterial({ color: 0x999999, metalness: 0.9, roughness: 0.1 });
+            const matWood = new THREE.MeshStandardMaterial({ color: 0x5a3d28, roughness: 0.8 });
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.04, 0.28), matBlade);
+            blade.position.set(0, 0, -0.14);
+            const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12), matWood);
+            handle.rotation.x = Math.PI / 2; handle.position.set(0, 0, 0.04);
+            knife.add(blade, handle);
+            weapons[3] = knife;
+
+            const grenade = new THREE.Group();
+            const matGreen = new THREE.MeshStandardMaterial({ color: 0x2d4a22, roughness: 0.6 });
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), matGreen);
+            body.scale.set(1, 1.2, 1); body.position.set(0, 0, -0.1);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.03), matSteel);
+            cap.position.set(0, 0.08, -0.1);
+            grenade.add(body, cap);
+            weapons[4] = grenade;
+
+            for (let id in weapons) {
+                weaponGroup.add(weapons[id]);
+                weapons[id].visible = false;
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'rifle') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+                    gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.08);
+                } else if (type === 'pistol') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(30, now + 0.15);
+                    gain.gain.setValueAtTime(0.5, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now); osc.stop(now + 0.15);
+                } else if (type === 'knife') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(500, now);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'hit') {
+                    osc.type = 'square'; osc.frequency.setValueAtTime(70, now);
+                    gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.05);
+                    osc.start(now); osc.stop(now + 0.05);
+                } else if (type === 'exp') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(90, now);
+                    osc.frequency.exponentialRampToValueAtTime(10, now + 0.6);
+                    gain.gain.setValueAtTime(0.8, now); gain.gain.linearRampToValueAtTime(0.001, now + 0.6);
+                    osc.start(now); osc.stop(now + 0.6);
+                } else if (type === 'heal') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.linearRampToValueAtTime(600, now + 0.3);
+                    gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                }
+            } catch(e) {}
+        }
+
+        function spawnSupplyBox() {
+            if (isGameOver || !isGameStarted) return;
+            const matBox = new THREE.MeshStandardMaterial({ color: 0xff3333, metalness: 0.5, roughness: 0.3 }); 
+            const matTop = new THREE.MeshStandardMaterial({ color: 0x3333ff }); 
+            
+            const boxGroup = new THREE.Group();
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 1.2), matBox);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.15, 1.3), matTop);
+            top.position.y = 0.55;
+            boxGroup.add(base, top);
+
+            const angle = Math.random() * Math.PI * 2;
+            const dist = Math.random() * 20 + 10;
+            boxGroup.position.set(camera.position.x + Math.sin(angle) * dist, 45, camera.position.z + Math.cos(angle) * dist); 
+            
+            scene.add(boxGroup);
+            supplyBoxes.push(boxGroup);
+        }
+
+        function switchWeapon(id) {
+            if (isGameOver) return;
+            if (weapons[currentWeapon]) {
+                weapons[currentWeapon].visible = false;
+                weapons[currentWeapon].position.set(0, 0, 0);
+                weapons[currentWeapon].rotation.set(0, 0, 0);
+            }
+            currentWeapon = id;
+            weapons[currentWeapon].visible = true;
+            weaponNameDisplay.innerText = weaponNames[id];
+            updateAmmoHUD();
+        }
+
+        function updateAmmoHUD() {
+            if (currentWeapon === 1 || currentWeapon === 2) {
+                let wData = ammoData[currentWeapon];
+                if (wData.isReloading) {
+                    let leftTime = Math.ceil((wData.reloadEndTime - performance.now()) / 1000);
+                    ammoDisplay.innerText = `탄약: 0 / 탄창: ${wData.reserveClips}`;
+                    reloadText.style.display = "block";
+                    reloadText.innerText = `⚠️ 장전 중... (${leftTime}초 남음)`;
+                } else {
+                    ammoDisplay.innerText = `탄약: ${wData.clipAmmo} / 탄창: ${wData.reserveClips}`;
+                    reloadText.style.display = "none";
+                }
+            } else if (currentWeapon === 3) {
+                ammoDisplay.innerText = "탄약: 무제한";
+                reloadText.style.display = "none";
+            } else if (currentWeapon === 4) {
+                let gData = ammoData[4];
+                if (gData.isCooling) {
+                    let leftTime = Math.ceil((gData.coolEndTime - performance.now()) / 1000);
+                    ammoDisplay.innerText = `보유 수류탄: ${gData.count}개`;
+                    reloadText.style.display = "block";
+                    reloadText.innerText = `⏳ 안전핀 정비 중... (${leftTime}초 남음)`;
+                } else {
+                    ammoDisplay.innerText = `보유 수류탄: ${gData.count}개`;
+                    reloadText.style.display = "none";
+                }
+            }
+        }
+
+        function generateMapObstacles() {
+            const matObs = new THREE.MeshStandardMaterial({ color: 0x3d3d4d, roughness: 0.7 }); 
+            for(let i = 0; i < 45; i++) {
+                const w = Math.random() * 3 + 2; const h = Math.random() * 4 + 1.5; const d = Math.random() * 3 + 2; 
+                const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matObs);
+                
+                let rx = (Math.random() - 0.5) * 160; 
+                let rz = (Math.random() - 0.5) * 160;
+                
+                if(Math.abs(rx) < 8 && Math.abs(rz) < 8) { rx += 15 * (Math.random() > 0.5 ? 1 : -1); rz += 15 * (Math.random() > 0.5 ? 1 : -1); } 
+                
+                block.position.set(rx, h/2, rz); 
+                block.userData = { radius: Math.max(w, d) / 1.5, height: h }; 
+                scene.add(block); 
+                obstacles.push(block);
+            }
+        }
+
+        function spawnZombie() {
+            if (isGameOver || targets.length > 35 || !isGameStarted) return;
+            const zombie = new THREE.Group();
+            const matBody = new THREE.MeshStandardMaterial({ color: 0x1b661b }); 
+            const matCloth = new THREE.MeshStandardMaterial({ color: 0x553311 });
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.4), matCloth); torso.position.y = 0.95; zombie.add(torso);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), matBody); head.position.y = 1.6; zombie.add(head);
+
+            const angle = Math.random() * Math.PI * 2; const distance = Math.random() * 30 + 15; 
+            zombie.position.x = camera.position.x + Math.sin(angle) * distance;
+            zombie.position.z = camera.position.z + Math.cos(angle) * distance;
+            
+            zombie.userData = { isBoss: false, hp: 1 };
+            zombie.traverse(child => { if(child.isMesh) child.name = "zombie_part"; });
+            scene.add(zombie); targets.push(zombie);
+        }
+
+        function spawnBossZombie() {
+            if (isGameOver || !isGameStarted) return;
+            
+            bossAlert.style.display = "block";
+            setTimeout(() => { bossAlert.style.display = "none"; }, 4000);
+
+            const boss = new THREE.Group();
+            const matBossBody = new THREE.MeshStandardMaterial({ color: 0xb31111, metalness: 0.3 }); 
+            const matBossArmor = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 });
+            
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 1.0), matBossArmor); torso.position.y = 2.2; boss.add(torso);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), matBossBody); head.position.y = 3.8; boss.add(head);
+
+            const angle = Math.random() * Math.PI * 2; const distance = 35; 
+            boss.position.x = camera.position.x + Math.sin(angle) * distance;
+            boss.position.z = camera.position.z + Math.cos(angle) * distance;
+            
+            boss.userData = { isBoss: true, hp: 5 };
+            boss.traverse(child => { if(child.isMesh) child.name = "zombie_part"; });
+            
+            scene.add(boss); 
+            targets.push(boss);
+        }
+
+        function checkObstacleCollision(position, radius) {
+            let currentFloorHeight = 0;
+            for (let obs of obstacles) {
+                const dx = position.x - obs.position.x; const dz = position.z - obs.position.z;
+                const distance = Math.sqrt(dx * dx + dz * dz); const minDistance = obs.userData.radius + radius;
+                if (distance < minDistance) {
+                    if (position.y - playerHeight >= obs.userData.height - 0.3) {
+                        currentFloorHeight = obs.userData.height;
+                    } else {
+                        const angle = Math.atan2(dz, dx);
+                        position.x = obs.position.x + Math.cos(angle) * minDistance;
+                        position.z = obs.position.z + Math.sin(angle) * minDistance;
+                    }
+                }
+            }
+            return currentFloorHeight;
+        }
+
+        function createBulletTracer(startPos, endPos) {
+            const points = [startPos, endPos];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0xffcc00, linewidth: 2, transparent: true, opacity: 0.8 });
+            const line = new THREE.Line(geometry, material);
+            scene.add(line);
+            setTimeout(() => { scene.remove(line); geometry.dispose(); material.dispose(); }, 400);
+        }
+
+        function useMedkit() {
+            if (isGameOver || !isGameStarted) return;
+            if (medkitCount > 0 && playerHp < 100) {
+                medkitCount--;
+                playerHp = Math.min(100, playerHp + 20); 
+                playSound('heal');
+                hpText.innerText = playerHp;
+                hpBar.style.width = playerHp + "%";
+                medkitDisplay.innerText = medkitCount;
+            }
+        }
+
+        function takeDamage() {
+            if (isInvincible || isGameOver || !isGameStarted) return; 
+            isInvincible = true; playerHp -= 10; 
+            hpText.innerText = Math.max(0, playerHp); hpBar.style.width = Math.max(0, playerHp) + "%";
+            damageFlash.style.backgroundColor = "rgba(255, 0, 0, 0.5)";
+            setTimeout(() => { damageFlash.style.backgroundColor = "rgba(255, 0, 0, 0)"; }, 100);
+
+            if (playerHp <= 0) {
+                isGameOver = true; 
+                if(!isMobileMode && document.exitPointerLock) document.exitPointerLock();
+                gameOverScreen.style.display = "flex";
+            } else {
+                setTimeout(() => { isInvincible = false; }, 400); 
+            }
+        }
+
+        function onKeyDown(e) {
+            if(isGameOver || !isGameStarted || isMobileMode) return;
+            switch (e.code) {
+                case 'KeyW': keys.Forward = true; break;
+                case 'KeyS': keys.Backward = true; break;
+                case 'KeyA': keys.Left = true; break;
+                case 'KeyD': keys.Right = true; break;
+                case 'Space':
+                    if (isGrounded) { playerVelocityY = jumpStrength; isGrounded = false; }
+                    e.preventDefault(); break;
+                case 'KeyF': useMedkit(); break;
+                case 'Digit1': switchWeapon(1); break;
+                case 'Digit2': switchWeapon(2); break;
+                case 'Digit3': switchWeapon(3); break;
+                case 'Digit4': switchWeapon(4); break;
+            }
+        }
+
+        function onKeyUp(e) {
+            if (isMobileMode) return;
+            switch (e.code) {
+                case 'KeyW': keys.Forward = false; break;
+                case 'KeyS': keys.Backward = false; break;
+                case 'KeyA': keys.Left = false; break;
+                case 'KeyD': keys.Right = false; break;
+            }
+        }
+
+        function shoot() {
+            if (isGameOver || isRecoiling || !isGameStarted) return;
+
+            if (currentWeapon === 1 || currentWeapon === 2) {
+                let wData = ammoData[currentWeapon];
+                if (wData.isReloading) return; 
+                
+                if (wData.clipAmmo <= 0) {
+                    if (wData.reserveClips > 0) {
+                        wData.isReloading = true;
+                        wData.reloadEndTime = performance.now() + wData.reloadTimeMs; 
+                        updateAmmoHUD();
+                    }
+                    return;
+                }
+                wData.clipAmmo--;
+                updateAmmoHUD();
+            } else if (currentWeapon === 4) {
+                let gData = ammoData[4];
+                if (gData.isCooling || gData.count <= 0) return; 
+                gData.count--;
+                gData.isCooling = true;
+                gData.coolEndTime = performance.now() + gData.coolTimeMs; 
+                updateAmmoHUD();
+            }
+
+            isRecoiling = true; recoilTimer = 0;
+            if (currentWeapon === 1) playSound('rifle');
+            if (currentWeapon === 2) playSound('pistol');
+            if (currentWeapon === 3) playSound('knife');
+
+            if (currentWeapon === 1 || currentWeapon === 2) {
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera); 
+                const intersects = raycaster.intersectObjects(targets, true);
+                
+                const startPos = new THREE.Vector3(); startPos.copy(camera.position);
+                const forward = new THREE.Vector3(); camera.getWorldDirection(forward);
+                const right = new THREE.Vector3().crossVectors(camera.up, forward).normalize();
+                startPos.addScaledVector(forward, 0.5).addScaledVector(right, 0.15).addScaledVector(camera.up, -0.15);
+
+                const endPos = new THREE.Vector3();
+
+                if (intersects.length > 0) {
+                    let hitObj = intersects[0].object;
+                    endPos.copy(intersects[0].point); 
+                    
+                    if (hitObj.name === "zombie_part") {
+                        let hitZombie = hitObj.parent;
+                        if (hitZombie) {
+                            playSound('hit'); createHitEffect(intersects[0].point);
+                            
+                            hitZombie.userData.hp--;
+                            if (hitZombie.userData.hp <= 0) {
+                                scene.remove(hitZombie); 
+                                targets = targets.filter(t => t !== hitZombie);
+                                score += hitZombie.userData.isBoss ? 100 : 10;
+                            } else {
+                                hitZombie.position.addScaledVector(forward, 0.6);
+                                score += 2; 
+                            }
+                            scoreDisplay.innerText = score;
+                        }
+                    }
+                } else {
+                    endPos.copy(camera.position).addScaledVector(forward, 60);
+                }
+
+                createBulletTracer(startPos, endPos);
+                
+                let wData = ammoData[currentWeapon];
+                if (wData.clipAmmo <= 0 && wData.reserveClips > 0 && !wData.isReloading) {
+                    wData.isReloading = true;
+                    wData.reloadEndTime = performance.now() + wData.reloadTimeMs;
+                    updateAmmoHUD();
+                }
+            } else if (currentWeapon === 3) {
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                const intersects = raycaster.intersectObjects(targets, true);
+                if (intersects.length > 0 && intersects[0].distance < 4.5) {
+                    let hitObj = intersects[0].object;
+                    if (hitObj.name === "zombie_part") {
+                        let hitZombie = hitObj.parent;
+                        if (hitZombie) {
+                            playSound('hit'); createHitEffect(intersects[0].point);
+                            hitZombie.userData.hp -= 2; 
+                            if (hitZombie.userData.hp <= 0) {
+                                scene.remove(hitZombie); targets = targets.filter(t => t !== hitZombie);
+                                score += hitZombie.userData.isBoss ? 100 : 15;
+                            }
+                            scoreDisplay.innerText = score;
+                        }
+                    }
+                }
+            } else if (currentWeapon === 4) {
+                throwGrenade();
+            }
+        }
+
+        function throwGrenade() {
+            const gMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0x225522 }));
+            gMesh.position.copy(camera.position);
+            const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+            const velocity = dir.clone().multiplyScalar(0.4); velocity.y += 0.15; 
+            gMesh.userData = { velocity: velocity, life: 90 };
+            scene.add(gMesh); grenades.push(gMesh);
+        }
+
+        function createHitEffect(position) {
+            const particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08); 
+            const particleMat = new THREE.MeshBasicMaterial({color: 0xff0000});
+            for(let i=0; i<6; i++) {
+                const p = new THREE.Mesh(particleGeo, particleMat);
+                p.position.copy(position);
+                p.position.x += (Math.random() - 0.5) * 0.2; p.position.y += (Math.random() - 0.5) * 0.2; p.position.z += (Math.random() - 0.5) * 0.2;
+                scene.add(p); setTimeout(() => scene.remove(p), 200);
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            if (isGameOver) return;
+            requestAnimationFrame(animate);
+
+            if (!isGameStarted) { renderer.render(scene, camera); return; }
+
+            for (let id of [1, 2]) {
+                let wData = ammoData[id];
+                if (wData.isReloading) {
+                    if (performance.now() >= wData.reloadEndTime) {
+                        wData.isReloading = false;
+                        wData.reserveClips--;
+                        wData.clipAmmo = wData.maxClip;
+                        updateAmmoHUD();
+                    } else if (currentWeapon === id) {
+                        updateAmmoHUD(); 
+                    }
+                }
+            }
+
+            let gData = ammoData[4];
+            if (gData.isCooling) {
+                if (performance.now() >= gData.coolEndTime) {
+                    gData.isCooling = false;
+                    updateAmmoHUD();
+                } else if (currentWeapon === 4) {
+                    updateAmmoHUD();
+                }
+            }
+
+            const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+            euler.x = pitch; euler.y = yaw; camera.quaternion.setFromEuler(euler);
+
+            const moveDirection = new THREE.Vector3(); camera.getWorldDirection(moveDirection);
+            moveDirection.y = 0; moveDirection.normalize();
+            const sideDirection = new THREE.Vector3(); sideDirection.crossVectors(camera.up, moveDirection).normalize();
+
+            if (keys.Forward) camera.position.addScaledVector(moveDirection, moveSpeed);
+            if (keys.Backward) camera.position.addScaledVector(moveDirection, -moveSpeed);
+            if (keys.Left) camera.position.addScaledVector(sideDirection, moveSpeed);
+            if (keys.Right) camera.position.addScaledVector(sideDirection, -moveSpeed);
+
+            let targetFloorHeight = checkObstacleCollision(camera.position, 0.6);
+            playerVelocityY -= gravity; camera.position.y += playerVelocityY;
+
+            if (camera.position.y <= targetFloorHeight + playerHeight) {
+                camera.position.y = targetFloorHeight + playerHeight;
+                playerVelocityY = 0; isGrounded = true;
+            } else { isGrounded = false; }
+
+            for (let i = supplyBoxes.length - 1; i >= 0; i--) {
+                const box = supplyBoxes[i];
+                if (box.position.y > 0.5) box.position.y -= 0.15; 
+                
+                if (camera.position.distanceTo(box.position) < 2.2) { 
+                    playSound('heal'); 
+                    ammoData[1].reserveClips += 2; ammoData[2].reserveClips += 3; ammoData[4].count += 1; medkitCount += 1;
+                    medkitDisplay.innerText = medkitCount; updateAmmoHUD();
+                    scene.remove(box); supplyBoxes.splice(i, 1);
+                }
+            }
+
+            let targetX = 0.22; let targetY = -0.2; let targetZ = -0.4; let targetFov = 75;
+            if (isAiming && (currentWeapon === 1 || currentWeapon === 2)) {
+                targetX = 0.0; targetY = -0.12; targetZ = -0.3; targetFov = 46;    
+            }
+            if (!isRecoiling) {
+                weaponGroup.position.x += (targetX - weaponGroup.position.x) * 0.2;
+                weaponGroup.position.y += (targetY - weaponGroup.position.y) * 0.2;
+                weaponGroup.position.z += (targetZ - weaponGroup.position.z) * 0.2;
+            }
+            if (Math.abs(camera.fov - targetFov) > 0.5) {
+                camera.fov += (targetFov - camera.fov) * 0.2; camera.updateProjectionMatrix();
+            }
+
+            if (currentWeapon === 1 && isMouseDown) {
+                const now = performance.now();
+                if (now - lastShotTime > shootInterval) {
+                    shoot(); lastShotTime = now;
+                }
+            }
+
+            if (isRecoiling) {
+                recoilTimer += 0.45;
+                const activeWeapon = weapons[currentWeapon];
+                if (currentWeapon === 1 || currentWeapon === 2) {
+                    activeWeapon.position.z = Math.sin(recoilTimer) * 0.08; activeWeapon.position.y = Math.sin(recoilTimer) * 0.02;
+                } else if (currentWeapon === 3) {
+                    activeWeapon.position.z = -Math.sin(recoilTimer) * 0.1; activeWeapon.rotation.y = -Math.sin(recoilTimer) * 0.4;
+                } else if (currentWeapon === 4) {
+                    activeWeapon.position.y = -Math.sin(recoilTimer) * 0.12;
+                }
+                if (recoilTimer >= Math.PI) {
+                    isRecoiling = false; activeWeapon.position.set(0, 0, 0); activeWeapon.rotation.set(0, 0, 0);
+                }
+            }
+
+            for (let i = grenades.length - 1; i >= 0; i--) {
+                const g = grenades[i]; g.position.add(g.userData.velocity); g.userData.velocity.y -= 0.01; g.userData.life--;
+                if(g.position.y < 0.1) { g.position.y = 0.1; g.userData.velocity.set(0,0,0); }
+                if (g.userData.life <= 0) {
+                    playSound('exp');
+                    targets.forEach(zombie => {
+                        if (zombie.position.distanceTo(g.position) < 7.5) {
+                            zombie.userData.hp -= 3; 
+                            if (zombie.userData.hp <= 0) {
+                                scene.remove(zombie); targets = targets.filter(t => t !== zombie);
+                                score += zombie.userData.isBoss ? 100 : 10;
+                            }
+                        }
+                    });
+                    scoreDisplay.innerText = score; scene.remove(g); grenades.splice(i, 1);
+                }
+            }
+
+            const playerPos = new THREE.Vector3(); camera.getWorldPosition(playerPos);
+            targets.forEach(zombie => {
+                const attackDist = zombie.userData.isBoss ? 2.3 : 1.3;
+                const dist = Math.sqrt(Math.pow(playerPos.x - zombie.position.x, 2) + Math.pow(playerPos.z - zombie.position.z, 2));
+                
+                if (dist < attackDist && Math.abs(camera.position.y - playerHeight - zombie.position.y) < 1.5) { takeDamage(); }
+                
+                zombie.lookAt(playerPos.x, zombie.position.y, playerPos.z);
+                const dir = new THREE.Vector3(playerPos.x - zombie.position.x, 0, playerPos.z - zombie.position.z).normalize();
+                
+                const currentSpeed = zombie.userData.isBoss ? zombieSpeed * 0.8 : zombieSpeed;
+                zombie.position.addScaledVector(dir, currentSpeed); 
+                checkObstacleCollision(zombie.position, zombie.userData.isBoss ? 1.2 : 0.5);
+            });
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
